@@ -137,6 +137,18 @@ jobs:
               }
           }
           JAVA
+      - name: Remove incompatible legacy title-screen client code
+        working-directory: source/the-last-exit
+        run: |
+          rm -rf src/client/java
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('src/main/resources/fabric.mod.json')
+          data = json.loads(p.read_text())
+          data.get('entrypoints', {}).pop('client', None)
+          p.write_text(json.dumps(data, indent=2) + '\\n')
+          PY
       - name: Build mod
         working-directory: source/the-last-exit
         run: gradle build --no-daemon
