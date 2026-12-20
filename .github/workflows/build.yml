@@ -149,8 +149,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path('src/main/java/com/lastexit/ModItems.java')
-          s = p.read_text()
-          s = '\\n'.join(line for line in s.splitlines() if 'import net.minecraft.world.item.Consumables;' not in line) + '\\n'
+          s = p.read_text().replace('import net.minecraft.world.item.Consumables;', '')
           s = s.replace('.setId(k).stacksTo(16).component(DataComponents.CONSUMABLE, Consumables.DEFAULT_DRINK)', '.setId(k).stacksTo(16)')
           p.write_text(s)
           p = Path('src/main/java/com/lastexit/Sanity.java')
@@ -172,7 +171,7 @@ jobs:
           p = Path('src/main/resources/fabric.mod.json')
           data = json.loads(p.read_text())
           data.get('entrypoints', {}).pop('client', None)
-          p.write_text(json.dumps(data, indent=2) + '\\n')
+          p.write_text(json.dumps(data, indent=2))
           PY
       - name: Build mod
         working-directory: source/the-last-exit
