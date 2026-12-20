@@ -137,6 +137,12 @@ jobs:
               }
           }
           JAVA
+      - name: Overlay v0.2 gameplay source
+        run: |
+          mkdir -p source/the-last-exit/src/main/java/com/lastexit
+          cp v02src/LastExit.java source/the-last-exit/src/main/java/com/lastexit/LastExit.java
+          cp v02src/ModItems.java source/the-last-exit/src/main/java/com/lastexit/ModItems.java
+          cp v02src/Sanity.java source/the-last-exit/src/main/java/com/lastexit/Sanity.java
       - name: Remove incompatible legacy title-screen client code
         working-directory: source/the-last-exit
         run: |
