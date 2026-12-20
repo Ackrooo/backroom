@@ -143,6 +143,24 @@ jobs:
           cp v02src/LastExit.java source/the-last-exit/src/main/java/com/lastexit/LastExit.java
           cp v02src/ModItems.java source/the-last-exit/src/main/java/com/lastexit/ModItems.java
           cp v02src/Sanity.java source/the-last-exit/src/main/java/com/lastexit/Sanity.java
+      - name: Patch v0.2 Minecraft 26.3 API differences
+        working-directory: source/the-last-exit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/main/java/com/lastexit/ModItems.java')
+          s = p.read_text().replace('import net.minecraft.world.item.Consumables;\\n', '')
+          s = s.replace('.setId(k).stacksTo(16).component(DataComponents.CONSUMABLE, Consumables.DEFAULT_DRINK)', '.setId(k).stacksTo(16)')
+          p.write_text(s)
+          p = Path('src/main/java/com/lastexit/Sanity.java')
+          s = p.read_text()
+          s = s.replace('cp.x', 'cp.x()').replace('cp.z', 'cp.z()')
+          s = s.replace('p.playNotifySound(', 'p.level().playSound(null, p.blockPosition(), ')
+          p.write_text(s)
+          p = Path('src/main/java/com/lastexit/world/Level0Generator.java')
+          s = p.read_text().replace('static int h(', 'public static int h(').replace('static boolean open(', 'public static boolean open(')
+          p.write_text(s)
+          PY
       - name: Remove incompatible legacy title-screen client code
         working-directory: source/the-last-exit
         run: |
