@@ -21,9 +21,13 @@ jobs:
           gradle-version: '9.6.0'
       - name: Extract mod source
         run: unzip -o the-last-exit-v0.1.zip -d source
-      - name: Fix Gradle plugin version declaration
+      - name: Fix Gradle build versions
         working-directory: source/the-last-exit
-        run: sed -i "s/version \"\${project.loom_version}\"/version '1.17-SNAPSHOT'/" build.gradle
+        run: |
+          sed -i "s/version \"\${project.loom_version}\"/version '1.17-SNAPSHOT'/" build.gradle
+          sed -i 's/^loader_version=.*/loader_version=0.19.5/' gradle.properties
+          sed -i 's/^loom_version=.*/loom_version=1.17-SNAPSHOT/' gradle.properties
+          sed -i 's/^fabric_version=.*/fabric_version=0.170.0+26.3/' gradle.properties
       - name: Build mod
         working-directory: source/the-last-exit
         run: gradle build --no-daemon
