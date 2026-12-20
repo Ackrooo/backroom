@@ -28,6 +28,115 @@ jobs:
           sed -i 's/^loader_version=.*/loader_version=0.19.5/' gradle.properties
           sed -i 's/^loom_version=.*/loom_version=1.17-SNAPSHOT/' gradle.properties
           sed -i 's/^fabric_version=.*/fabric_version=0.170.0+26.3/' gradle.properties
+      - name: Update generator for Minecraft 26.3 API
+        working-directory: source/the-last-exit
+        shell: bash
+        run: |
+          cat > src/main/java/com/lastexit/world/Level0Generator.java <<'JAVA'
+          package com.lastexit.world;
+
+          import com.lastexit.ModBlocks;
+          import com.mojang.serialization.MapCodec;
+          import com.mojang.serialization.codecs.RecordCodecBuilder;
+          import java.util.List;
+          import java.util.Set;
+          import java.util.concurrent.CompletableFuture;
+          import net.minecraft.core.BlockPos;
+          import net.minecraft.core.Holder;
+          import net.minecraft.server.level.WorldGenRegion;
+          import net.minecraft.world.level.LevelHeightAccessor;
+          import net.minecraft.world.level.NoiseColumn;
+          import net.minecraft.world.level.StructureManager;
+          import net.minecraft.world.level.biome.Biome;
+          import net.minecraft.world.level.biome.BiomeManager;
+          import net.minecraft.world.level.biome.BiomeSource;
+          import net.minecraft.world.level.block.state.BlockState;
+          import net.minecraft.world.level.chunk.ChunkAccess;
+          import net.minecraft.world.level.chunk.ChunkGenerator;
+          import net.minecraft.world.level.levelgen.Heightmap;
+          import net.minecraft.world.level.levelgen.RandomState;
+          import net.minecraft.world.level.levelgen.blending.Blender;
+          import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+
+          /** Level 0 — The Lobby. Infinite, deterministic Backrooms layout. */
+          public class Level0Generator extends ChunkGenerator {
+              public static final MapCodec<Level0Generator> CODEC = RecordCodecBuilder.mapCodec(i ->
+                      i.group(BiomeSource.CODEC.fieldOf("biome_source").forGetter(g -> g.biomeSource)).apply(i, Level0Generator::new));
+
+              static final int S = 6;
+              static final int FLOOR = 64, TOP = 68, CEIL = 69;
+
+              public Level0Generator(BiomeSource src) { super(src); }
+
+              static int h(int a, int b, int salt) {
+                  int x = a * 374761393 + b * 668265263 + salt * 2147483647;
+                  x = (x ^ (x >>> 13)) * 1274126177; x ^= x >>> 16;
+                  return Math.floorMod(x, 1000);
+              }
+              static boolean isHall(int rx, int rz) { return h(rx, rz, 99) < 130; }
+              static boolean sameHall(int ax, int az, int bx, int bz) {
+                  int rax = Math.floorDiv(ax, 4), raz = Math.floorDiv(az, 4);
+                  return rax == Math.floorDiv(bx, 4) && raz == Math.floorDiv(bz, 4) && isHall(rax, raz);
+              }
+              static boolean door(int cx, int cz, int axis) {
+                  if (cx == 0 && cz == 0) return true;
+                  if (cx == 1 && cz == 0 && axis == 0) return true;
+                  if (cx == 0 && cz == 1 && axis == 1) return true;
+                  return h(cx, cz, axis) < 540;
+              }
+              static boolean open(int x, int z) {
+                  int cx = Math.floorDiv(x, S), cz = Math.floorDiv(z, S);
+                  int lx = Math.floorMod(x, S), lz = Math.floorMod(z, S);
+                  if (lx != 0 && lz != 0) return true;
+                  if (lx == 0 && lz == 0)
+                      return sameHall(cx - 1, cz - 1, cx, cz) && sameHall(cx - 1, cz, cx, cz - 1) && h(cx, cz, 7) % 2 == 0;
+                  if (lz == 0) return sameHall(cx, cz - 1, cx, cz) || (lx >= 2 && lx <= 4 && door(cx, cz, 1));
+                  return sameHall(cx - 1, cz, cx, cz) || (lz >= 2 && lz <= 4 && door(cx, cz, 0));
+              }
+
+              @Override
+              public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState randomState,
+                      StructureManager structureManager, BiomeManager biomeManager, WorldGenRegion carverBiomeRegion,
+                      Set<Holder<Biome>> possibleBiomes) {
+                  BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+                  int minX = chunk.getPos().getMinBlockX(), minZ = chunk.getPos().getMinBlockZ();
+                  for (int dx = 0; dx < 16; dx++) for (int dz = 0; dz < 16; dz++) {
+                      int x = minX + dx, z = minZ + dz, cx = Math.floorDiv(x, S), cz = Math.floorDiv(z, S);
+                      int lx = Math.floorMod(x, S), lz = Math.floorMod(z, S), n = h(x, z, 1);
+                      set(chunk, pos.set(x, FLOOR - 1, z), "carpet_dark");
+                      set(chunk, pos.set(x, FLOOR, z), n < 700 ? "carpet_beige" : n < 850 ? "carpet_dark" : "carpet_damp");
+                      if (!open(x, z)) {
+                          int w = h(x / 3, z / 3, 5);
+                          for (int y = FLOOR + 1; y <= TOP; y++)
+                              set(chunk, pos.set(x, y, z), w < 760 ? "wallpaper_yellow" : w < 910 ? "wallpaper_stained" : "wallpaper_damaged");
+                      }
+                      boolean lamp = (lx == 2 || lx == 3) && (lz == 2 || lz == 3);
+                      String c = lamp ? (h(cx, cz, 3) < 90 ? "fluorescent_panel_broken" : "fluorescent_panel")
+                              : (n > 930 ? "ceiling_tile_moldy" : "ceiling_tile");
+                      set(chunk, pos.set(x, CEIL, z), c);
+                      set(chunk, pos.set(x, CEIL + 1, z), "ceiling_tile");
+                  }
+                  return CompletableFuture.completedFuture(chunk);
+              }
+
+              private static void set(ChunkAccess chunk, BlockPos pos, String block) {
+                  chunk.setBlockState(pos, ModBlocks.get(block).defaultBlockState(), 0);
+              }
+
+              @Override protected MapCodec<? extends ChunkGenerator> codec() { return CODEC; }
+              @Override public void spawnOriginalMobs(WorldGenRegion region) {}
+              @Override public int getGenDepth() { return 128; }
+              @Override public int getSeaLevel() { return 0; }
+              @Override public int getMinY() { return 0; }
+              @Override public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor accessor, RandomState randomState) { return FLOOR + 1; }
+              @Override public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor accessor, RandomState randomState) {
+                  return new NoiseColumn(0, new BlockState[0]);
+              }
+              @Override public void addDebugScreenInfo(List<String> info, RandomState randomState, BlockPos pos, SamplerContext samplerContext) {
+                  info.add("Level 0 - The Lobby");
+              }
+          }
+          JAVA
       - name: Build mod
         working-directory: source/the-last-exit
         run: gradle build --no-daemon
